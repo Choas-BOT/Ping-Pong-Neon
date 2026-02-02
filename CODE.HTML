@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Neon Pong: First to 7</title>
+    <style>
+        body { background: #0a0a0a; color: #0ff; text-align: center; font-family: 'Segoe UI', sans-serif; }
+        canvas { 
+            border: 3px solid #0ff; 
+            background: #000; 
+            display: block; 
+            margin: 20px auto; 
+            box-shadow: 0 0 30px #0ff; 
+        }
+        .controls { margin: 20px; }
+        button {
+            padding: 10px 20px;
+            margin: 5px;
+            background: transparent;
+            border: 2px solid #0ff;
+            color: #0ff;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.3s;
+        }
+        button:hover { background: #0ff; color: #000; box-shadow: 0 0 15px #0ff; }
+        
+        /* Game Over Overlay */
+        #overlay {
+            display: none;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            padding: 40px;
+            border: 3px solid #fff;
+            box-shadow: 0 0 50px #fff;
+            z-index: 10;
+        }
+        #overlay h2 { font-size: 40px; margin: 0 0 20px 0; }
+    </style>
+</head>
+<body>
+
+    <h1>NEON PONG</h1>
+    
+    <div class="controls">
+        <button onclick="setDifficulty(0.02, this)">EASY</button>
+        <button onclick="setDifficulty(0.05, this)">MEDIOCRE</button>
+        <button onclick="setDifficulty(0.1, this)">MEDIUM</button>
+        <button onclick="setDifficulty(0.18, this)">HARD</button>
+        <button onclick="setDifficulty(1, this)">IMPOSSIBLE</button>
+    </div>
+
+    <div id="overlay">
+        <h2 id="resultText">YOU WON!</h2>
+        <button onclick="restartGame()">PLAY AGAIN</button>
+    </div>
+
+    <div style="font-size: 20px; margin-bottom: 10px;">
+        First to 7 Wins! | Score: <span id="p1Score">0</span> - <span id="p2Score">0</span>
+    </div>
+
+    <canvas id="pong" width="600" height="400"></canvas>
+
+    <script>
+        const canvas = document.getElementById("pong");
+        const ctx = canvas.getContext("2d");
+        const overlay = document.getElementById("overlay");
+        const resultText = document.getElementById("resultText");
+
+        let aiLevel = 0.1;
+        let gameRunning = true;
+        const WIN_SCORE = 7;
+
+        const ball = { x: 300, y: 200, radius: 8, speedX: 7, speedY: 7, color: "#fff" };
+        const user = { x: 0, y: 150, width: 12, height: 90, score: 0, color: "#0ff" };
+        const com = { x: 588, y: 150, width: 12, height: 90, score: 0, color: "#f0f" };
+
+        function setDifficulty(level, btn) {
+            aiLevel = level;
+            document.querySelectorAll('button').forEach(b => b.style.background = "transparent");
+            btn.style.background = "#0ff";
+            btn.style.color = "#000";
+            restartGame();
+        }
+
+        canvas.addEventListener("mousemove", (evt) => {
+            let rect = canvas.getBoundingClientRect();
+            user.y = evt.clientY - rect.top - user.height / 2;
+        });
+
+        function drawRect(x, y, w, h, color) {
+            ctx.fillStyle = color;
+            ctx.fillRect(x, y, w, h);
+        }
+
+        function drawCircle(x, y, r, color) {
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, Math.PI * 2, false);
+            ctx.fill();
+        }
+
+        function resetBall() {
+            ball.x = canvas.width / 2;
+            ball.y = canvas.height / 2;
+            ball.speedX = (ball.speedX > 0 ? -7 : 7);
+            ball.speedY = 7;
+        }
+
+        function restartGame() {
+            user.score = 0;
+            com.score = 0;
+            document.getElementById("p1Score").innerText = 0;
+            document.getElementById("p2Score").innerText = 0;
+            overlay.style.display = "none";
+            gameRunning = true;
+            resetBall();
+        }
+
+        function showGameOver(text, color) {
+            gameRunning = false;
+            resultText.innerText = text;
+            resultText.style.color = color;
+            overlay.style.borderColor = color;
+            overlay.style.boxShadow = `0 0 50px ${color}`;
+            overlay.style.display = "block";
+        }
+
+        function update() {
+            if (!gameRunning) return;
+
+            ball.x += ball.speedX;
+            ball.y += ball.speedY;
+
+            com.y += (ball.y - (com.y + com.height / 2)) * aiLevel;
+
+            if (ball.y + ball.radius > canvas.height || ball.y - ball.radius < 0) {
+                ball.speedY = -ball.speedY;
+            }
+
+            let player = (ball.x < canvas.width / 2) ? user : com;
+
+            if (collision(ball, player)) {
+                let collidePoint = (ball.y - (player.y + player.height / 2)) / (player.height / 2);
+                let angleRad = (Math.PI / 4) * collidePoint;
+                let direction = (ball.x < canvas.width / 2) ? 1 : -1;
+                ball.speedX = direction * 10 * Math.cos(angleRad);
+                ball.speedY = 10 * Math.sin(angleRad);
+            }
+
+            if (ball.x - ball.radius < 0) {
+                com.score++;
+                document.getElementById("p2Score").innerText = com.score;
+                if (com.score === WIN_SCORE) showGameOver("YOU LOST", "#f0f");
+                else resetBall();
+            } else if (ball.x + ball.radius > canvas.width) {
+                user.score++;
+                document.getElementById("p1Score").innerText = user.score;
+                if (user.score === WIN_SCORE) showGameOver("YOU WON!", "#0ff");
+                else resetBall();
+            }
+        }
+
+        function collision(b, p) {
+            return b.x + b.radius > p.x && b.x - b.radius < p.x + p.width &&
+                   b.y + b.radius > p.y && b.y - b.radius < p.y + p.height;
+        }
+
+        function render() {
+            drawRect(0, 0, canvas.width, canvas.height, "#000");
+            drawRect(canvas.width/2 - 1, 0, 2, canvas.height, "#222");
+            drawRect(user.x, user.y, user.width, user.height, user.color);
+            drawRect(com.x, com.y, com.width, com.height, com.color);
+            drawCircle(ball.x, ball.y, ball.radius, ball.color);
+        }
+
+        function game() {
+            update();
+            render();
+        }
+
+        setInterval(game, 1000/60);
+    </script>
+</body>
+</html>
